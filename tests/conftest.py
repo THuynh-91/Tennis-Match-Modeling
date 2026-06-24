@@ -55,9 +55,37 @@ def _make_matches(n: int = 200, seed: int = 0) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _make_matches_with_date(n: int = 300, seed: int = 1) -> pd.DataFrame:
+    """Synthetic frame that also carries tourney_date, hand and rank points.
+
+    ``tourney_date`` is a YYYYMMDD int spanning several years so the
+    chronological split can be exercised. ``winner_hand`` / ``loser_hand`` are
+    drawn so both 'R' and 'L' appear.
+    """
+    base = _make_matches(n=n, seed=seed)
+    rng = np.random.default_rng(seed + 100)
+
+    # Dates spanning 2019-01-01 .. 2024-12 in roughly chronological-ish spread.
+    years = rng.choice([2019, 2020, 2021, 2022, 2023, 2024], size=n)
+    months = rng.integers(1, 13, size=n)
+    days = rng.integers(1, 28, size=n)
+    base["tourney_date"] = (years * 10000 + months * 100 + days).astype(int)
+
+    hands = rng.choice(["R", "L"], size=n, p=[0.85, 0.15])
+    hands2 = rng.choice(["R", "L"], size=n, p=[0.85, 0.15])
+    base["winner_hand"] = hands
+    base["loser_hand"] = hands2
+    return base
+
+
 @pytest.fixture
 def matches() -> pd.DataFrame:
     return _make_matches()
+
+
+@pytest.fixture
+def matches_with_date() -> pd.DataFrame:
+    return _make_matches_with_date()
 
 
 @pytest.fixture

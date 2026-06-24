@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -80,3 +81,87 @@ def test_feature_columns_toggles(matches):
     assert "rank_diff" in cols
     assert "ht_diff" in cols and "age_diff" in cols
     assert any(c.startswith("surface_") for c in cols)
+
+
+# --- New feature: rank_points_diff / log_rank_diff -------------------------
+
+def test_rank_points_diff_present_and_correct(matches):
+    """rank_points_diff = player1_rank_points - player2_rank_points."""
+    df = D.build_model_frame(matches, seed=7)
+    assert "rank_points_diff" in df.columns
+    expected = df["player1_rank_points"] - df["player2_rank_points"]
+    assert (df["rank_points_diff"] == expected).all()
+
+
+def test_log_rank_diff_present_and_correct(matches):
+    """log_rank_diff = log(player1_rank) - log(player2_rank), ranks >= 1."""
+    df = D.build_model_frame(matches, seed=7)
+    assert "log_rank_diff" in df.columns
+    expected = np.log(df["player1_rank"].clip(lower=1)) - np.log(
+        df["player2_rank"].clip(lower=1)
+    )
+    assert np.allclose(df["log_rank_diff"], expected)
+
+
+def test_rank_points_diff_absent_when_no_source_columns(matches):
+    """No winner/loser_rank_points -> no rank_points_diff (graceful)."""
+    no_pts = matches.drop(columns=["winner_rank_points", "loser_rank_points"])
+    df = D.build_model_frame(no_pts, seed=7)
+    assert "rank_points_diff" not in df.columns
+    # log_rank_diff only needs ranks, so it is still present.
+    assert "log_rank_diff" in df.columns
+
+
+def test_feature_columns_rank_points_and_log_rank_toggles(matches):
+    df = D.build_model_frame(matches, seed=7)
+    cols = D.feature_columns(df, ["rank_diff"], rank_points=True, log_rank=True)
+    assert "rank_points_diff" in cols
+    assert "log_rank_diff" in cols
+
+
+def test_feature_columns_toggle_noops_when_missing(matches):
+    """Toggling a feature whose column is absent must not add anything."""
+    no_pts = matches.drop(columns=["winner_rank_points", "loser_rank_points"])
+    df = D.build_model_frame(no_pts, seed=7)
+    cols = D.feature_columns(df, ["rank_diff"], rank_points=True, hand=True)
+    assert cols == ["rank_diff"]
+
+
+# --- New feature: handedness ----------------------------------------------
+
+def test_handedness_features(matches_with_date):
+    df = D.build_model_frame(matches_with_date, seed=5)
+    for col in ("player1_lefty", "player2_lefty", "hand_matchup_diff"):
+        assert col in df.columns
+    assert set(df["player1_lefty"].unique()) <= {0, 1}
+    assert set(df["player2_lefty"].unique()) <= {0, 1}
+    assert set(df["hand_matchup_diff"].unique()) <= {-1, 0, 1}
+    assert (df["hand_matchup_diff"] == df["player1_lefty"] - df["player2_lefty"]).all()
+
+
+def test_handedness_absent_without_source(matches):
+    df = D.build_model_frame(matches, seed=7)
+    for col in ("player1_lefty", "player2_lefty", "hand_matchup_diff"):
+        assert col not in df.columns
+
+
+def test_tourney_date_and_year_columns(matches_with_date):
+    df = D.build_model_frame(matches_with_date, seed=5)
+    assert "tourney_date" in df.columns
+    assert "year" in df.columns
+    assert pd.api.types.is_datetime64_any_dtype(df["tourney_date"])
+    assert df["year"].dropna().between(2019, 2024).all()
+
+
+# --- Validation ------------------------------------------------------------
+
+def test_missing_required_column_raises(matches):
+    bad = matches.drop(columns=["winner_rank"])
+    with pytest.raises(ValueError):
+        D.create_player_match_df(bad)
+
+
+def test_build_model_frame_missing_surface_raises(matches):
+    bad = matches.drop(columns=["surface"])
+    with pytest.raises(ValueError):
+        D.build_model_frame(bad)
