@@ -49,6 +49,10 @@ def parse_args(argv=None):
                    choices=["logreg", "rf", "xgb"], help="which models to train")
     p.add_argument("--quick", action="store_true",
                    help="use tiny hyperparameter grids for a fast run")
+    p.add_argument("--split", choices=["random", "time"], default="random",
+                   help="train/test split: 'random' (default, stratified) or "
+                        "'time' (chronological, leakage-safe eval - trains on "
+                        "earliest ~80%% of matches, tests on latest ~20%%)")
     p.add_argument("--seed", type=int, default=42, help="relabelling/split seed")
     return p.parse_args(argv)
 
@@ -70,32 +74,47 @@ def run(args) -> pd.DataFrame:
     rf_grid = {"n_estimators": [100], "max_depth": [10, None]} if args.quick else None
     xgb_grid = {"n_estimators": [100], "max_depth": [3, 4]} if args.quick else None
 
+    split = args.split
+    print(f"Using {split} train/test split"
+          + (" (leakage-safe chronological eval)" if split == "time" else ""))
+
+    # Richer, leakage-free feature set: rank points + log-rank diff + handedness
+    # are strong signals that are all known before the match. feature_columns
+    # silently drops any toggle whose columns are absent (e.g. the fixture).
+    rich = dict(surfaces=True, height=True, age=True,
+                rank_points=True, log_rank=True, hand=True)
+
     results = []
     for m in args.models:
         if m == "logreg":
             print("Training logistic regression ...")
-            results.append(train_logistic(df, surfaces=True, height=True, age=True))
-            results.append(train_logistic(df, use_rank_diff=True, surfaces=True,
-                                          height=True, age=True))
+            results.append(train_logistic(df, split=split, **rich))
+            results.append(train_logistic(df, use_rank_diff=True, split=split,
+                                          **rich))
         elif m == "rf":
             print("Training random forest (grid search) ...")
-            results.append(train_random_forest(df, surfaces=True, height=True,
-                                                age=True, param_grid=rf_grid))
+            results.append(train_random_forest(df, param_grid=rf_grid,
+                                                split=split, **rich))
         elif m == "xgb":
             if not HAS_XGBOOST:
                 print("  [skip] xgboost not installed")
                 continue
             print("Training XGBoost (grid search) ...")
-            results.append(train_xgboost(df, surfaces=True, height=True, age=True,
-                                         param_grid=xgb_grid))
+            results.append(train_xgboost(df, param_grid=xgb_grid, split=split,
+                                         **rich))
 
     if not results:
         print("No models were trained.")
         return pd.DataFrame()
 
+    def _round(x):
+        return round(x, 4) if x is not None else None
+
     table = pd.DataFrame(
         [
-            {"model": r.name, "accuracy": round(r.accuracy, 4),
+            {"model": r.name, "split": r.split, "accuracy": round(r.accuracy, 4),
+             "roc_auc": _round(r.roc_auc), "log_loss": _round(r.log_loss),
+             "brier": _round(r.brier_score), "cv_score": _round(r.cv_score),
              "n_features": len(r.features), "best_params": r.best_params}
             for r in results
         ]
