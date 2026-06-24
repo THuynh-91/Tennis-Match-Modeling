@@ -1,5 +1,16 @@
-pandas>=1.5
-numpy>=1.21
-matplotlib>=3.5
-scikit-learn>=1.1
-xgboost>=1.7
+# Core pipeline (pinned to a verified-working set)
+pandas==2.3.1
+numpy==2.2.6
+scikit-learn==1.7.1
+scipy==1.16.0
+matplotlib==3.10.3
+
+# Optional: enables the XGBoost models (--models xgb). The pipeline runs
+# fine without it.
+xgboost==2.1.4
+
+# Dev / test
+pytest==9.0.3
+
+# Optional: keep notebook diffs clean (see README "Keeping notebooks clean").
+nbstripout==0.7.1
