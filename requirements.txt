@@ -14,3 +14,6 @@ pytest==9.0.3
 
 # Optional: keep notebook diffs clean (see README "Keeping notebooks clean").
 nbstripout==0.7.1
+
+# Optional: the Streamlit results dashboard (streamlit run dashboard_app.py).
+streamlit>=1.30
