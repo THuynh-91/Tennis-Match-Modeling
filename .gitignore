@@ -1,5 +1,5 @@
 .cache/tennis_atp/
-tennis_atp/
+/tennis_atp/
 .ipynb_checkpoints/
 __pycache__/
 *.pyc
@@ -7,4 +7,7 @@ venv/
 .venv/
 output/
 .pytest_cache/
-data/tennis_atp/
+# NOTE: data/tennis_atp/ is intentionally TRACKED — it holds the committed
+# 1990-2024 atp_matches subset (~22 MB) the dashboard needs, since Jeff
+# Sackmann's upstream tennis_atp repo is no longer publicly available. The full
+# ~300 MB local cache stays ignored via .cache/tennis_atp/ above.
